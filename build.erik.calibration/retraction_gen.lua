@@ -129,7 +129,9 @@ function M.build(S)
     local layers = {}
     local entry = draw.writer_opts(S)
     for i = 1, L.layers do
+        local layer_retracted = (i > 1) and entry.retracted
         local w = draw.new(entry)
+        w.retracted = layer_retracted
         draw.emit(w, string.format("; RETRACTION layer %d", i))
         draw.emit(w, "G90")
         -- Marlin-family firmware makes G90 absolute for E as well; without an
@@ -138,7 +140,7 @@ function M.build(S)
         M.draw_layer(w, i, S, L, speed)
         draw.emit(w, "; park over the handle")
         draw.park_at(w, S.bed_w / 2, S.bed_d / 2, i * L.h)
-        if not entry.retracted then draw.unretract(w) end
+        if not layer_retracted then draw.unretract(w) end
         table.insert(layers, {z = i * L.h,
                               insert_z = (i - M.INSERT_Z_FRACTION) * L.h,
                               gcode = draw.gcode(w)})

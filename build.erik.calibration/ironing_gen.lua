@@ -361,7 +361,9 @@ function M.build(S)
 
     for i = 1, total_layers do
         local plan = layer_plan[i]
+        local layer_retracted = (i > 1) and entry.retracted
         local w = draw.new(entry)
+        w.retracted = layer_retracted
         draw.emit(w, string.format("; IRONING_CALIBRATION layer %d/%d (%s)", i, total_layers, plan.role))
         draw.emit(w, "G90")
         draw.emit(w, "M83")
@@ -370,7 +372,7 @@ function M.build(S)
         end
         draw.emit(w, "; park over the handle")
         draw.park_at(w, L.park_x, L.park_y, i * L.h)
-        if not entry.retracted then draw.unretract(w) end
+        if not layer_retracted then draw.unretract(w) end
         table.insert(layers, {
             z = i * L.h,
             insert_z = (i - M.INSERT_Z_FRACTION) * L.h,

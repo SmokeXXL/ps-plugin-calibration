@@ -175,7 +175,9 @@ function M.build_ellis(S)
     local entry = draw.writer_opts(S)
     for i = 1, M.LAYERS do
         local z = i * L.h
+        local layer_retracted = (i > 1) and entry.retracted
         local w = draw.new(entry)
+        w.retracted = layer_retracted
         draw.emit(w, string.format("; PA_PATTERN layer %d", i))
         draw.emit(w, "G90")
         draw.emit(w, "M83")
@@ -220,7 +222,7 @@ function M.build_ellis(S)
         draw.emit(w, firmware.set_pressure_advance(S.flavor, 0))
         draw.emit(w, "; park over the handle")
         draw.park_at(w, S.bed_w / 2, S.bed_d / 2, z)
-        if not entry.retracted then draw.unretract(w) end
+        if not layer_retracted then draw.unretract(w) end
         table.insert(layers, {z = z, insert_z = (i - M.INSERT_Z_FRACTION) * L.h,
                               gcode = draw.gcode(w)})
     end
@@ -351,7 +353,9 @@ function M.build_lines(S)
 
     for i = 1, L.layers do
         local z = i * L.h
+        local layer_retracted = (i > 1) and entry.retracted
         local w = draw.new(entry)
+        w.retracted = layer_retracted
 
         draw.emit(w, string.format("; PA_PATTERN LINES layer %d", i))
         draw.emit(w, "G90")
@@ -450,7 +454,7 @@ function M.build_lines(S)
 
         draw.emit(w, "; park over the handle")
         draw.park_at(w, L.park_x, L.park_y, z)
-        if not entry.retracted then draw.unretract(w) end
+        if not layer_retracted then draw.unretract(w) end
 
         table.insert(layers, {z = z, insert_z = (i - M.INSERT_Z_FRACTION) * L.h,
                               gcode = draw.gcode(w)})

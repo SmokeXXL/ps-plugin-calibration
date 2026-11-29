@@ -50,10 +50,11 @@ function M.writer_opts(S)
     if retract <= M.RETRACT_ZERO_THRESHOLD then retract = 0 end
     local zhop = (S.zhop ~= nil and S.zhop >= 0) and S.zhop or 0.4
     if zhop <= M.ZHOP_ZERO_THRESHOLD then zhop = 0 end
-    local retracted = (retract > 0)
-    if S.entry_retracted ~= nil then
-        retracted = S.entry_retracted and (retract > 0)
+    local entry_ret = S.entry_retracted
+    if entry_ret == nil then
+        entry_ret = (S.retract_layer_change ~= false)
     end
+    local retracted = entry_ret and (retract > 0)
     return {
         travel_speed = S.travel_speed,
         retract = retract, retract_speed = S.retract_speed,
