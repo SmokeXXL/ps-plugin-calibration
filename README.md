@@ -17,13 +17,11 @@ The `build.erik.calibration` bundle adds four tests under
 | 4 | [Ironing](#4-ironing) | Top-surface smoothing pass | *Print → Infill → Ironing* and *Print → Speed → Ironing* |
 
 Each test generates its own G-code, so it ignores most of your print
-profile. It reads only the nozzle diameter, layer height, filament
-diameter, max volumetric speed, travel and retraction settings, and the
-results of the tests before it. Travel, perimeter speed and retraction
-are read for the selected tool the way the slicer resolves them: the
-filament's override first, then the tool's print settings, then the
-print preset. The console line each test prints says which one the
-retraction length came from.
+profile. It uses the selected tool's nozzle and filament, layer height,
+volumetric-flow limit, travel/retraction settings, and relevant results of
+previous tests. Bed dimensions are detected automatically when possible;
+you can override either dimension in each test dialog. The console reports
+which presets supplied the effective retraction and Z-hop values.
 
 ## Install
 
@@ -33,12 +31,12 @@ user plugin folder, then **Menu ▸ Plugins ▸ Rescan Plugins**:
 | OS | Plugin folder |
 |---|---|
 | macOS | `~/Library/Application Support/PrusaSlicer3-dev/lua/` |
-| Windows | `%APPDATA%\PrusaSlicer3-dev\lua\` |
+| Windows | `%APPDATA%\\PrusaSlicer3-dev\\lua\\` |
 | Linux | `~/.var/app/com.prusa3d.PrusaSlicer/config/PrusaSlicer3-dev/lua/` |
 
 (The `-dev` suffix applies to alpha/beta builds.)
 
-**Requires PrusaSlicer 3.0.0-alpha11 or newer.**
+**Requires PrusaSlicer 3.0.0-alpha0 or newer.**
 
 ## Building a release
 
@@ -90,13 +88,14 @@ step. The next test reads the saved values.
   cylinder at bed center. It's a placeholder the slicer needs so that
   the plugin's per-layer custom G-code gets emitted. Slice it along with
   the test.
-- **Set Bed Width/Depth** in the dialog. They default to the CORE One
-  (250×220) and are used to center the test. The plugin API can't read
-  the bed size from the printer profile yet.
+- **Bed Width/Depth default to auto (`0`).** The plugin first reads the
+  printer's `bed_shape`, then recognizes known Prusa printer models, and
+  finally falls back to 250×220 mm if neither is available. Enter a
+  positive width or depth in the dialog to override that axis manually.
 - **Choose the Tool** (`1` = T0, `2` = T1, …) on multi-tool printers.
-  The test reads that tool's nozzle diameter and filament slot and
-  assigns every print-setting extruder to it. Calibrate each tool
-  separately.
+  This option is available in all four tests. The test reads that tool's
+  nozzle diameter and filament slot and assigns every print-setting
+  extruder to it. Calibrate each tool separately.
 - **Nozzle** and **Layer Height** default to `0` (auto), which reads them
   from the profile. Fill them in only to override.
 - **Relative E is required.** The printer profile must use relative
@@ -110,11 +109,14 @@ step. The next test reads the saved values.
   reload or revert it after printing the test.
 - **Every extrusion is capped** by the filament's *Max volumetric speed*,
   if one is set, so a test doesn't print faster than the filament can
-  melt or feed. That includes the fixed-speed first layer, tabs and
-  digits, and an explicit Speed: a move that would exceed the cap is
-  slowed to it. Soft filaments such as 85A TPU buckle in the extruder
-  otherwise. To test above the cap, raise or clear *Max volumetric
-  speed* first.
+  melt or feed. That includes fixed-speed first layers, tabs and digits,
+  and an explicit Speed: a move that would exceed the cap is slowed to it.
+  Soft filaments such as 85A TPU buckle in the extruder otherwise. To
+  test above the cap, raise or clear *Max volumetric speed* first.
+- **Per-tool settings follow slicer precedence.** Filament overrides
+  take precedence over tool print settings, which take precedence over
+  the print preset. This is especially important for retraction and
+  travel speeds; check the console output to see the source used.
 
 ## 1. Flow Ratio
 
@@ -128,11 +130,16 @@ value. Pure `G1` output, so it works on every firmware.
 
 | Parameter | Default | Notes |
 |---|---|---|
+| Extruder / Tool | `1` (T0) | 1-based tool number; clamped to the available tools |
 | Min Flow (start) | `0.95` | First coupon's multiplier (absolute, not a delta) |
 | Sample Count | `11` | Number of coupons |
 | Step | `0.01` | Increase per coupon. The default covers 0.95–1.05 |
-| Use Monotonic Pattern | on | Off switches the top surface to Archimedean chords |
+| Zigzag Top Fill | on | Off switches the top surface to Archimedean chords |
+| Sparse Infill Cushion | on | 20% infill for 10 layers; off uses 5 solid layers |
+| Print Labels | on | Embosses the multiplier on each coupon's tab |
+| Nozzle / Layer Height | `0` (auto) | Positive values override profile values |
 | Speed [mm/s] | `0` (auto) | Auto uses the larger of perimeter speed and 100 mm/s, then applies the volumetric cap |
+| Bed Width / Depth [mm] | `0` (auto) | Auto-detected; enter a positive value to override |
 
 **Read it:** look at the top surfaces. Pinholes and gaps between lines
 mean under-extrusion; ridges, a rough nap, or a bulging edge mean
@@ -158,19 +165,26 @@ for pressure building up in the nozzle when the print speed changes.
 Each row is printed with a different PA value and labeled with it.
 Commands are generated for Marlin and Marlin 2 (`M900`), Prusa Buddy
 (`M572`), RepRapFirmware (`M572 D0`), Klipper (`SET_PRESSURE_ADVANCE`),
-and Repetier (`M233`). The dialect is detected from the printer
-profile, or you can set it manually.
+and Repetier (`M233`). The dialect is detected from the printer model
+(Prusa Buddy for CORE One INDX models; Marlin 2 otherwise), or you can
+select a supported dialect manually. Mach3 and Machinekit can be selected
+but do not have a PA command supported by this test, so the test reports
+an on-plate error instead of printing a misleading pattern.
 
 **Run it:** *Plugins ▸ Calibration ▸ PA Pattern*.
 
 | Parameter | Default | Notes |
 |---|---|---|
+| Extruder / Tool | `1` (T0) | 1-based tool number; clamped to the available tools |
 | Use Lines Pattern | on | On: line test. Off: Ellis V-chevrons |
 | Print Labels | on | Prints the PA value next to each row |
-| PA Start / End / Step | `0` / `0.08` / `0.005` | Text fields on purpose: the dialog's float fields round to whole numbers in current alphas |
+| Draw Frame | off | Adds a frame around the calibration pattern |
+| PA Start / End / Step | `0` / `0.08` / `0.005` | Text fields preserve fractional values; current alpha float fields may round |
 | Speed [mm/s] | `0` (auto) | Speed of the fast segments |
-| Acceleration [mm/s²] | `0` | Non-zero sends `M204` and prints the value on the plate. Use the acceleration you normally print at |
-| Firmware | `auto` | `marlin`, `marlin2`, `prusabuddy`, `klipper`, `rrf`, `repetier` |
+| Acceleration [mm/s²] | `0` (leave alone) | Non-zero sets acceleration with firmware-specific G-code; use your normal print acceleration |
+| Firmware | `auto` | `marlin`, `marlin2`, `prusabuddy`, `klipper`, `rrf`, `repetier`, `mach3`, or `machinekit` |
+| Nozzle / Layer Height | `0` (auto) | Positive values override profile values |
+| Bed Width / Depth [mm] | `0` (auto) | Auto-detected; enter a positive value to override |
 
 **Read it:**
 
@@ -205,16 +219,19 @@ OrcaSlicer's retraction tower: two thin posts. The travel move between
 them retracts a bit more with every millimeter of height. The retraction
 lengths are written directly into the G-code with pure `G1` moves, so
 it works on every firmware. Retract speed, deretract speed, and Z-hop
-come from your current profile, filament overrides included; every other
-travel uses your profile's retraction length too.
+come from your current profile, including filament and tool overrides;
+every other travel uses your profile's retraction length too.
 
 **Run it:** *Plugins ▸ Calibration ▸ Retraction*.
 
 | Parameter | Default | Notes |
 |---|---|---|
+| Extruder / Tool | `1` (T0) | 1-based tool number; clamped to the available tools |
 | Start Length [mm] | `0` | Retraction in the first band |
-| End Length [mm] | `2` | Retraction in the top band |
+| End Length [mm] | `2` | Retraction range limit |
 | Step [mm per 1 mm band] | `0.1` | Added per 1 mm of height |
+| Nozzle / Layer Height | `0` (auto) | Positive values override profile values |
+| Bed Width / Depth [mm] | `0` (auto) | Auto-detected; enter a positive value to override |
 
 **Read it:** find the height where the strings between the posts stop.
 Measure it in millimeters from the top of the two-layer base (0.4 mm at
@@ -247,21 +264,26 @@ flow and speed:
 
 Each pad's label reads `speed flow`, for example `30 15` means 30 mm/s
 and 15 %. In a single-row or single-column grid the label shows only the
-value that changes. The test switches off the slicer's own ironing so
-the two don't stack.
+value that changes. Labels can be disabled. The test switches off the
+slicer's own ironing so the two don't stack.
 
 **Run it:** *Plugins ▸ Calibration ▸ Ironing*.
 
 | Parameter | Default | Notes |
 |---|---|---|
+| Extruder / Tool | `1` (T0) | 1-based tool number; clamped to the available tools |
+| Realistic Base w/ 20% Infill | on | Off uses a faster five-solid-layer base |
+| Print Labels | on | Prints flow/speed values on the pads |
 | Start Ironing Flow [%] | `10` | First column |
-| Ironing Flow Step [%] | `5` | |
+| Ironing Flow Step [%] | `5` | Increase per column |
 | Flow Sample Count (Columns) | `4` | The default covers 10–25 % |
 | Start Ironing Speed [mm/s] | `15` | First row |
-| Ironing Speed Step [mm/s] | `15` | |
+| Ironing Speed Step [mm/s] | `15` | Increase per row |
 | Speed Sample Count (Rows) | `3` | The default covers 15–45 mm/s |
 | Ironing Line Spacing [mm] | `0.1` | Distance between ironing passes |
 | Base Print Speed [mm/s] | `0` (auto) | Speed for the pad body, not the ironing |
+| Nozzle / Layer Height | `0` (auto) | Positive values override profile values |
+| Bed Width / Depth [mm] | `0` (auto) | Auto-detected; enter a positive value to override |
 
 **Read it:** look at each pad under a light at a low angle. Too little
 flow leaves the top-infill lines visible, or leaves a dull, scratched
