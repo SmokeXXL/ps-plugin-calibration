@@ -243,15 +243,37 @@ function M.fill_zigzag(w, min_x, min_y, size_x, size_y, opts)
             s[1], s[3] = mx - s[1], mx - s[3]
         end
     end
+    local lead_rem = opts.lead_in_mm or 0
+    local f_move = math.floor(opts.speed * 60)
+    local function dry_move(x, y)
+        M.emit(w, string.format("G1 X%s Y%s F%d", fmm(x), fmm(y), f_move))
+        w.x, w.y = x, y
+    end
     for i, s in ipairs(segs) do
         local sx, sy, ex, ey = s[1], s[2], s[3], s[4]
         if i % 2 == 0 then sx, sy, ex, ey = ex, ey, sx, sy end
         if i == 1 then
             M.travel_to(w, sx, sy, opts.layer_z)
+        elseif opts.no_border_extrude then
+            M.hop_to(w, sx, sy)                          -- non-extruding step along border
         else
             M.line_to(w, sx, sy, opts.epm, opts.speed)   -- connect along the border
         end
-        M.line_to(w, ex, ey, opts.epm, opts.speed)
+        if lead_rem > 0 then
+            local dx, dy = ex - w.x, ey - w.y
+            local d = math.sqrt(dx * dx + dy * dy)
+            if d <= lead_rem then
+                dry_move(ex, ey)
+                lead_rem = lead_rem - d
+            else
+                local t = lead_rem / d
+                dry_move(w.x + dx * t, w.y + dy * t)
+                lead_rem = 0
+                M.line_to(w, ex, ey, opts.epm, opts.speed)
+            end
+        else
+            M.line_to(w, ex, ey, opts.epm, opts.speed)
+        end
     end
 end
 

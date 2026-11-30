@@ -26,7 +26,8 @@ M.GLYPH_SPEED = 20
 M.WALL_SPEED_FRACTION = 0.6
 M.TOP_SPEED_FRACTION = 0.5
 M.INSERT_Z_FRACTION = 0.5
-M.IRONING_INSET_FRACTION = 0.25
+M.IRONING_INSET_FRACTION = 0.60   -- keep ironing inside outer perimeter ridge (PrusaSlicer style)
+M.IRONING_LEAD_IN_MM = 1.5        -- dry wipe-in at ironing speed to bleed off unretract pressure
 
 function M.resolve_speed(draw, requested, perimeter_speed, vol_cap, line_width, layer_height)
     local speed = (requested and requested > 0) and requested
@@ -295,29 +296,6 @@ function M.draw_pad(draw, w, pad, i, S, L, speed, plan)
     end
     draw.fill_zigzag(w, fx, fy, fsz_x, fsz_y, fill_opts)
 
-    -- Ironing pass right after the top solid layer is completed (always perpendicular to top fill)
-    if plan.role == "top" then
-        local iron_angle = (plan.angle == 45) and 135 or 45
-        draw.emit(w, string.format("; IRONING pass: speed %g mm/s, flow %g%%, spacing %.3f mm, angle %d",
-                                   pad.iron_speed, pad.iron_flow, S.spacing, iron_angle))
-        local inset = S.nozzle * M.IRONING_INSET_FRACTION
-        local ix = pad.x0 + inset
-        local iy = pad.y0 + inset
-        local isz_x = M.PAD_W - 2 * inset
-        local isz_y = M.PAD_H - 2 * inset
-        local epm_iron = M.ironing_epm(draw, S.nozzle, L.h, S.spacing,
-                                       S.filament_d, base_mult, pad.iron_flow)
-        draw.fill_zigzag(w, ix, iy, isz_x, isz_y, {
-            line_width = S.nozzle,
-            layer_height = L.h,
-            spacing = S.spacing,
-            epm = epm_iron,
-            speed = pad.iron_speed,
-            layer_z = z,
-            angle = iron_angle,
-        })
-    end
-
     -- Seamless non-overlapping tab fill inside the unified T-perimeter on layers 1..TAB_LAYERS,
     -- followed by 7-segment numbers on layer TAB_LAYERS + 1.
     if L.draw_labels then
@@ -347,6 +325,36 @@ function M.draw_pad(draw, w, pad, i, S, L, speed, plan)
     end
 end
 
+--- PrusaSlicer-style ironing pass: runs in a separate pass after all pads finish
+--- their top solid layer (allowing the top surface to cool), inset inside the
+--- outer perimeter, without border extrusion on turns, and with a short dry
+--- lead-in to bleed off residual unretract pressure.
+function M.draw_ironing(draw, w, pad, i, S, L, plan)
+    local z = i * L.h
+    local base_mult = S.flow_mult or 1.0
+    local iron_angle = (plan.angle == 45) and 135 or 45
+    draw.emit(w, string.format("; IRONING pass: speed %g mm/s, flow %g%%, spacing %.3f mm, angle %d",
+                               pad.iron_speed, pad.iron_flow, S.spacing, iron_angle))
+    local inset = S.nozzle * M.IRONING_INSET_FRACTION
+    local ix = pad.x0 + inset
+    local iy = pad.y0 + inset
+    local isz_x = M.PAD_W - 2 * inset
+    local isz_y = M.PAD_H - 2 * inset
+    local epm_iron = M.ironing_epm(draw, S.nozzle, L.h, S.spacing,
+                                   S.filament_d, base_mult, pad.iron_flow)
+    draw.fill_zigzag(w, ix, iy, isz_x, isz_y, {
+        line_width = S.nozzle,
+        layer_height = L.h,
+        spacing = S.spacing,
+        epm = epm_iron,
+        speed = pad.iron_speed,
+        layer_z = z,
+        angle = iron_angle,
+        no_border_extrude = true,
+        lead_in_mm = M.IRONING_LEAD_IN_MM,
+    })
+end
+
 function M.build(S)
     local draw = require("draw")
     local L = M.layout(S)
@@ -369,6 +377,11 @@ function M.build(S)
         draw.emit(w, "M83")
         for _, pad in ipairs(L.pads) do
             M.draw_pad(draw, w, pad, i, S, L, speed, plan)
+        end
+        if plan.role == "top" then
+            for _, pad in ipairs(L.pads) do
+                M.draw_ironing(draw, w, pad, i, S, L, plan)
+            end
         end
         draw.emit(w, "; park over the handle")
         draw.park_at(w, L.park_x, L.park_y, i * L.h)
