@@ -26,6 +26,7 @@ M.SOLID_MIN_MM = 1.00
 M.MARGIN = 10.0
 M.HANDLE_XY = 4.0
 M.CLEARANCE = 3.0          -- gap between the centered handle cube and the grid [mm]
+M.BRIM_W = 3.0             -- optional 1st-layer connected brim width per pad [mm] (meets neighbor at GAP/2)
 M.FIRST_LAYER_SPEED = 30
 M.GLYPH_SPEED = 20
 M.WALL_SPEED_FRACTION = 0.6
@@ -103,6 +104,9 @@ function M.layout(S)
     local L = {}
     L.h = S.layer_height or (S.nozzle / 2)
     L.draw_labels = (S.draw_labels ~= false)
+    L.brim = (S.brim == true)
+    local brim_w = L.brim and M.BRIM_W or 0.0
+    local clearance = M.CLEARANCE + brim_w
     L.width = {wall = 1.125 * S.nozzle, first = 1.40 * S.nozzle,
                solid = 1.20 * S.nozzle}
 
@@ -122,7 +126,7 @@ function M.layout(S)
     local cell_w = M.PAD_W
     local cell_h = M.PAD_H + (L.draw_labels and M.TAB_H or 0)
     local cx, cy = S.bed_w / 2, S.bed_d / 2
-    local usable_w = S.bed_w - 2 * M.MARGIN
+    local usable_w = S.bed_w - 2 * (M.MARGIN + brim_w)
     local max_cols = math.max(1, math.floor((usable_w + M.GAP) / (cell_w + M.GAP)))
 
     -- The handle cube is placed at the bed center (bed_w/2, bed_d/2) by PrusaSlicer.
@@ -138,19 +142,19 @@ function M.layout(S)
         local rows = (n + cols - 1) // cols
         local sx = cols * cell_w + (cols - 1) * M.GAP
         local sy = rows * cell_h + (rows - 1) * M.GAP
-        local above_y = cy + M.HANDLE_XY / 2 + M.CLEARANCE
-        local below_y = cy - M.HANDLE_XY / 2 - M.CLEARANCE - sy
-        local right_x = cx + M.HANDLE_XY / 2 + M.CLEARANCE
-        local left_x = cx - M.HANDLE_XY / 2 - M.CLEARANCE - sx
-        local fx = (cx - sx / 2 >= M.MARGIN) and (cx + sx / 2 <= S.bed_w - M.MARGIN)
-        local fy = (cy - sy / 2 >= M.MARGIN) and (cy + sy / 2 <= S.bed_d - M.MARGIN)
-        if fx and (above_y + sy <= S.bed_d - M.MARGIN) then
+        local above_y = cy + M.HANDLE_XY / 2 + clearance
+        local below_y = cy - M.HANDLE_XY / 2 - clearance - sy
+        local right_x = cx + M.HANDLE_XY / 2 + clearance
+        local left_x = cx - M.HANDLE_XY / 2 - clearance - sx
+        local fx = (cx - sx / 2 - brim_w >= M.MARGIN) and (cx + sx / 2 + brim_w <= S.bed_w - M.MARGIN)
+        local fy = (cy - sy / 2 - brim_w >= M.MARGIN) and (cy + sy / 2 + brim_w <= S.bed_d - M.MARGIN)
+        if fx and (above_y + sy + brim_w <= S.bed_d - M.MARGIN) then
             return {prio = 1, rows = rows, cols = cols, sx = sx, sy = sy, xbase = cx - sx / 2, ybase = above_y}
-        elseif fx and (below_y >= M.MARGIN) then
+        elseif fx and (below_y - brim_w >= M.MARGIN) then
             return {prio = 2, rows = rows, cols = cols, sx = sx, sy = sy, xbase = cx - sx / 2, ybase = below_y}
-        elseif fy and (right_x + sx <= S.bed_w - M.MARGIN) then
+        elseif fy and (right_x + sx + brim_w <= S.bed_w - M.MARGIN) then
             return {prio = 3, rows = rows, cols = cols, sx = sx, sy = sy, xbase = right_x, ybase = cy - sy / 2}
-        elseif fy and (left_x >= M.MARGIN) then
+        elseif fy and (left_x - brim_w >= M.MARGIN) then
             return {prio = 4, rows = rows, cols = cols, sx = sx, sy = sy, xbase = left_x, ybase = cy - sy / 2}
         end
         return nil
@@ -201,23 +205,23 @@ function M.layout(S)
             row_y[r] = L.ybase + r * L.pitch_y
         end
         L.handle_dual = true
-        local ab_edge = L.ybase - M.CLEARANCE - M.HANDLE_XY
-        local lr_edge = L.xbase - M.CLEARANCE - M.HANDLE_XY
+        local ab_edge = L.ybase - clearance - M.HANDLE_XY
+        local lr_edge = L.xbase - clearance - M.HANDLE_XY
         if ab_edge >= lr_edge then
             L.handle_dx = 0
-            L.handle_dy = L.span_y + 2 * M.CLEARANCE + M.HANDLE_XY
+            L.handle_dy = L.span_y + 2 * clearance + M.HANDLE_XY
             L.park_x = cx
-            L.park_y = L.ybase + L.span_y + M.CLEARANCE + M.HANDLE_XY / 2
+            L.park_y = L.ybase + L.span_y + clearance + M.HANDLE_XY / 2
         else
-            L.handle_dx = L.span_x + 2 * M.CLEARANCE + M.HANDLE_XY
+            L.handle_dx = L.span_x + 2 * clearance + M.HANDLE_XY
             L.handle_dy = 0
-            L.park_x = L.xbase + L.span_x + M.CLEARANCE + M.HANDLE_XY / 2
+            L.park_x = L.xbase + L.span_x + clearance + M.HANDLE_XY / 2
             L.park_y = cy
         end
     end
 
-    L.extents = {min_x = L.xbase, min_y = L.ybase,
-                 max_x = L.xbase + L.span_x, max_y = L.ybase + L.span_y}
+    L.extents = {min_x = L.xbase - brim_w, min_y = L.ybase - brim_w,
+                 max_x = L.xbase + L.span_x + brim_w, max_y = L.ybase + L.span_y + brim_w}
     local h_min_x = L.handle_dual and (cx - L.handle_dx / 2 - M.HANDLE_XY / 2) or (cx - M.HANDLE_XY / 2)
     local h_max_x = L.handle_dual and (cx + L.handle_dx / 2 + M.HANDLE_XY / 2) or (cx + M.HANDLE_XY / 2)
     local h_min_y = L.handle_dual and (cy - L.handle_dy / 2 - M.HANDLE_XY / 2) or (cy - M.HANDLE_XY / 2)
@@ -262,6 +266,34 @@ function M.draw_pad(w, pad, i, S, L, speed, plan)
     local perimeters = M.PERIMETERS
     local wall_spacing = wall_w - L.h * (1 - math.pi / 4)
     local unified_tab = L.draw_labels and (i <= M.TAB_LAYERS)
+
+    -- Optional 3 mm single-layer connected brim printed outside-in on layer 1
+    -- so adjacent pads (GAP = 6 mm) weld cleanly along the midpoint with zero overlap.
+    if i == 1 and L.brim then
+        local max_off = M.BRIM_W - wall_spacing / 2
+        local n_brim = math.max(1, math.ceil(max_off / wall_spacing))
+        local step = max_off / n_brim
+        for b = n_brim, 1, -1 do
+            local o = b * step
+            local px0, py0 = pad.x0 - o, pad.y0 - o
+            local px1, py1 = pad.x0 + M.PAD_W + o, pad.y0 + M.PAD_H + o
+            draw.travel_to(w, px0, py0, z)
+            draw.line_to(w, px1, py0, epm_wall, wall_speed)
+            draw.line_to(w, px1, py1, epm_wall, wall_speed)
+            if unified_tab then
+                local tx0 = pad.tab_x0 - o
+                local tx1 = pad.tab_x0 + M.TAB_W + o
+                local ty1 = pad.y0 + M.PAD_H + M.TAB_H + o
+                draw.line_to(w, tx1, py1, epm_wall, wall_speed)
+                draw.line_to(w, tx1, ty1, epm_wall, wall_speed)
+                draw.line_to(w, tx0, ty1, epm_wall, wall_speed)
+                draw.line_to(w, tx0, py1, epm_wall, wall_speed)
+            end
+            draw.line_to(w, px0, py1, epm_wall, wall_speed)
+            draw.line_to(w, px0, py0, epm_wall, wall_speed)
+        end
+    end
+
     if unified_tab then
         -- Print pad + label tab as ONE unified T-shaped contour (zero overlap)
         draw.draw_t_box(w, pad.x0, pad.y0, M.PAD_W, M.PAD_H,

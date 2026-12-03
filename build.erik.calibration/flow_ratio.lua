@@ -11,6 +11,7 @@ info = {
         {name = "use_monotonic", label = "Zigzag Top Fill (off = Archimedean)", type = "bool", default = true},
         {name = "sparse_infill", label = "Sparse Infill Cushion (20%, 10 layers; off = 5 solid)", type = "bool", default = true},
         {name = "draw_labels", label = "Print Labels", type = "bool", default = true},
+        {name = "brim", label = "Brim (3 mm, 1st layer, connected)", type = "bool", default = false},
         {name = "nozzle", label = "Nozzle [mm] (0 = auto)", type = "string", default = "0"},
         {name = "layer_height", label = "Layer Height [mm] (0 = auto)", type = "string", default = "0"},
         {name = "start_flow", label = "Min Flow (start)", type = "string", default = "0.95"},
@@ -52,6 +53,7 @@ function execute(opts)
         slot_idx = slot_idx,
         sparse_infill = (opts.sparse_infill ~= false),
         draw_labels = (opts.draw_labels ~= false),
+        brim = (opts.brim == true),
         start_flow = util.parse_number(opts.start_flow, 0.95),
         count = math.max(1, opts.count or 11),
         step = util.parse_number(opts.step, 0.01),
@@ -122,7 +124,7 @@ function execute(opts)
     util.add_handle(r.handle, S.tool_idx)
 
     print(string.format(
-        "Flow Ratio: Tool T%d, %d pads, %d layers (sparse=%s), labels=%s, flow %.3f..%.3f (step %.3f), pattern %s",
+        "Flow Ratio: Tool T%d, %d pads, %d layers (sparse=%s), labels=%s, brim=%s, flow %.3f..%.3f (step %.3f), pattern %s",
         S.slot_idx, S.count, #r.layers, tostring(S.sparse_infill),
-        tostring(S.draw_labels), r.v_min, r.v_max, S.step, S.pattern))
+        tostring(S.draw_labels), tostring(S.brim), r.v_min, r.v_max, S.step, S.pattern))
 end
