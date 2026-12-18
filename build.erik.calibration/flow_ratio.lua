@@ -5,7 +5,7 @@ info = {
     id = "flow_ratio",
     type = "project.plugin",
     title = "Flow Ratio",
-    menu = "Calibration/Flow Ratio",
+    menu = "Calibration (SmokeXXL)/Flow Ratio",
     params = {
         {name = "tool", label = "Extruder / Tool (1 = T0, 2 = T1...)", type = "int", default = 1},
         {name = "use_monotonic", label = "Zigzag Top Fill (off = Archimedean)", type = "bool", default = true},

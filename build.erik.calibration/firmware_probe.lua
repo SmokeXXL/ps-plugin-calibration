@@ -7,7 +7,7 @@ info = {
     id = "firmware_probe",
     type = "project.plugin",
     title = "Firmware Probe",
-    menu = "Calibration/Firmware Probe",
+    menu = "Calibration (SmokeXXL)/Firmware Probe",
     params = {
         {
             name = "firmware",

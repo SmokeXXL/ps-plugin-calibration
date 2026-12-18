@@ -5,7 +5,7 @@ info = {
     id = "ironing",
     type = "project.plugin",
     title = "Ironing",
-    menu = "Calibration/Ironing",
+    menu = "Calibration (SmokeXXL)/Ironing",
     params = {
         {name = "tool", label = "Extruder / Tool (1 = T0, 2 = T1...)", type = "int", default = 1},
         {name = "realistic_base", label = "Realistic Base w/ 20% Infill (off = fast 5 solid)", type = "bool", default = true},

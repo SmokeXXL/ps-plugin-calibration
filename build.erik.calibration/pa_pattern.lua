@@ -7,7 +7,7 @@ info = {
     id = "pa_pattern",
     type = "project.plugin",
     title = "PA Pattern",
-    menu = "Calibration/PA Pattern",
+    menu = "Calibration (SmokeXXL)/PA Pattern",
     params = {
         {name = "tool", label = "Extruder / Tool (1 = T0, 2 = T1...)", type = "int", default = 1},
         {name = "use_lines", label = "Use Lines Pattern", type = "bool", default = true},

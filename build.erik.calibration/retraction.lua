@@ -5,7 +5,7 @@ info = {
     id = "retraction",
     type = "project.plugin",
     title = "Retraction",
-    menu = "Calibration/Retraction",
+    menu = "Calibration (SmokeXXL)/Retraction",
     params = {
         {name = "tool", label = "Extruder / Tool (1 = T0, 2 = T1...)", type = "int",
          default = 1},

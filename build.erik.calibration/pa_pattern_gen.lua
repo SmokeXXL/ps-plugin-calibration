@@ -8,11 +8,12 @@ local firmware = setmetatable({}, {__index = function(_, k) return require("firm
 
 local M = {}
 
-M.HANDLE_XY = 4.0          -- handle cube footprint [mm]
+M.HANDLE_XY = 8.0          -- handle cube footprint [mm]
+M.HANDLE_BRIM_W = 3.0      -- 1st-layer brim around handle cube(s) [mm]
 M.LAYERS = 4               -- pattern layers (Ellis)
 M.LEG = 30.0               -- chevron leg length [mm]
 M.WALLS = 3                -- nested walls per chevron / frame perimeters
-M.CLEARANCE = 3.0          -- gap between the handle cube and the pattern [mm]
+M.CLEARANCE = 3.0          -- gap between handle brim and the pattern [mm]
 M.PRIME_GAP = 3.5          -- gap between the prime line and the pattern/frame [mm]
 M.MARGIN = 10.0            -- minimum pattern distance from the bed edge [mm]
 M.GLYPH_PAD = 1.5          -- padding inside the number tab [mm]
@@ -82,8 +83,9 @@ function M.layout_ellis(S)
     -- Position the pattern dynamically around it so the cube always stays outside:
     -- prefer above the cube (uses full bed width), else below, else to the right.
     local cx, cy = S.bed_w / 2, S.bed_d / 2
-    local above_y = cy + M.HANDLE_XY / 2 + M.CLEARANCE
-    local below_y = cy - M.HANDLE_XY / 2 - M.CLEARANCE - total_h
+    local clearance = M.CLEARANCE + M.HANDLE_BRIM_W
+    local above_y = cy + M.HANDLE_XY / 2 + clearance
+    local below_y = cy - M.HANDLE_XY / 2 - clearance - total_h
     local placed, usable
     if above_y + total_h <= S.bed_d - M.MARGIN then
         placed = "above"
@@ -96,7 +98,7 @@ function M.layout_ellis(S)
     else
         placed = "right"
         L.frame_min_y = cy - L.frame_h / 2
-        local right_x = cx + M.HANDLE_XY / 2 + M.CLEARANCE + M.PRIME_GAP
+        local right_x = cx + M.HANDLE_XY / 2 + clearance + M.PRIME_GAP
         usable = (S.bed_w - M.MARGIN) - right_x - 2 * L.frame_pad
     end
 
@@ -112,7 +114,7 @@ function M.layout_ellis(S)
     if placed == "above" or placed == "below" then
         L.frame_min_x = cx - (L.frame_w - M.PRIME_GAP) / 2
     else
-        L.frame_min_x = cx + M.HANDLE_XY / 2 + M.CLEARANCE + M.PRIME_GAP
+        L.frame_min_x = cx + M.HANDLE_XY / 2 + clearance + M.PRIME_GAP
     end
     L.prime_x = L.frame_min_x - M.PRIME_GAP
     L.tab_min_y = L.frame_min_y + L.frame_h + L.tab_gap
@@ -220,6 +222,13 @@ function M.build_ellis(S)
 
         -- every layer ends at PA 0: the handle cube prints right after this blob
         draw.emit(w, firmware.set_pressure_advance(S.flavor, 0))
+        if i == 1 then
+            draw.emit(w, "; handle 1st-layer brim")
+            draw.draw_handle_brim(w, S.bed_w / 2, S.bed_d / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, {
+                line_width = L.lw_first, layer_height = L.h,
+                epm = epm_first, speed = M.FIRST_LAYER_SPEED, layer_z = z,
+            })
+        end
         draw.emit(w, "; park over the handle")
         draw.park_at(w, S.bed_w / 2, S.bed_d / 2, z)
         if not layer_retracted then draw.unretract(w) end
@@ -269,7 +278,8 @@ function M.layout_lines(S)
     L.total_h = L.line_span_y + (S.draw_labels and L.label_h or 0)
 
     local cx, cy = S.bed_w / 2, S.bed_d / 2
-    local above_y = cy + M.HANDLE_XY / 2 + M.CLEARANCE
+    local clearance = M.CLEARANCE + M.HANDLE_BRIM_W
+    local above_y = cy + M.HANDLE_XY / 2 + clearance
 
     -- Stack lines across the bed WIDTH (X) with the prime line to the LEFT of the pattern.
     local usable_x = (S.bed_w - 2 * M.MARGIN) - M.PRIME_GAP - 2 * L.pad_x
@@ -330,9 +340,9 @@ function M.layout_lines(S)
         L.frame_min_y = cy - L.total_h / 2
         L.handle_dual = true
         L.handle_dx = 0
-        L.handle_dy = L.total_h + 2 * M.CLEARANCE + M.HANDLE_XY
+        L.handle_dy = L.total_h + 2 * clearance + M.HANDLE_XY
         L.park_x = cx
-        L.park_y = L.frame_min_y + L.total_h + M.CLEARANCE + M.HANDLE_XY / 2
+        L.park_y = L.frame_min_y + L.total_h + clearance + M.HANDLE_XY / 2
     end
 
     L.min_y = L.frame_min_y
@@ -452,6 +462,20 @@ function M.build_lines(S)
             end
         end
 
+        if i == 1 then
+            local brim_opts = {
+                line_width = L.lw_first, layer_height = L.h,
+                epm = epm_first, speed = M.FIRST_LAYER_SPEED, layer_z = z,
+            }
+            draw.emit(w, "; handle 1st-layer brim")
+            local cx, cy = S.bed_w / 2, S.bed_d / 2
+            if L.handle_dual then
+                draw.draw_handle_brim(w, cx - L.handle_dx / 2, cy - L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+                draw.draw_handle_brim(w, cx + L.handle_dx / 2, cy + L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+            else
+                draw.draw_handle_brim(w, cx, cy, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+            end
+        end
         draw.emit(w, "; park over the handle")
         draw.park_at(w, L.park_x, L.park_y, z)
         if not layer_retracted then draw.unretract(w) end
@@ -463,8 +487,9 @@ function M.build_lines(S)
     local extents = {min_x = L.prime_x, min_y = L.frame_min_y,
                      max_x = L.max_x, max_y = L.max_y}
     local cx, cy = S.bed_w / 2, S.bed_d / 2
-    local h_min_y = L.handle_dual and (cy - L.handle_dy / 2 - M.HANDLE_XY / 2) or (cy - M.HANDLE_XY / 2)
-    local h_max_y = L.handle_dual and (cy + L.handle_dy / 2 + M.HANDLE_XY / 2) or (cy + M.HANDLE_XY / 2)
+    local h_half = M.HANDLE_XY / 2 + M.HANDLE_BRIM_W
+    local h_min_y = L.handle_dual and (cy - L.handle_dy / 2 - h_half) or (cy - h_half)
+    local h_max_y = L.handle_dual and (cy + L.handle_dy / 2 + h_half) or (cy + h_half)
     local fits = within(extents, S) and h_min_y >= 5.0 and h_max_y <= S.bed_d - 5.0
     return {
         fits = fits,

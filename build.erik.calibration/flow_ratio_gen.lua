@@ -24,8 +24,9 @@ M.SPARSE_MIN_MM = 0.40
 M.TOP_MIN_MM = 1.00
 M.SOLID_MIN_MM = 1.00
 M.MARGIN = 10.0
-M.HANDLE_XY = 4.0
-M.CLEARANCE = 3.0          -- gap between the centered handle cube and the grid [mm]
+M.HANDLE_XY = 8.0
+M.HANDLE_BRIM_W = 3.0      -- 1st-layer brim around handle cube(s) [mm]
+M.CLEARANCE = 3.0          -- gap between handle brim and grid/pad brim [mm]
 M.BRIM_W = 3.0             -- optional 1st-layer connected brim width per pad [mm] (meets neighbor at GAP/2)
 M.FIRST_LAYER_SPEED = 30
 M.GLYPH_SPEED = 20
@@ -106,7 +107,7 @@ function M.layout(S)
     L.draw_labels = (S.draw_labels ~= false)
     L.brim = (S.brim == true)
     local brim_w = L.brim and M.BRIM_W or 0.0
-    local clearance = M.CLEARANCE + brim_w
+    local clearance = M.CLEARANCE + M.HANDLE_BRIM_W + brim_w
     L.width = {wall = 1.125 * S.nozzle, first = 1.40 * S.nozzle,
                solid = 1.20 * S.nozzle}
 
@@ -205,8 +206,8 @@ function M.layout(S)
             row_y[r] = L.ybase + r * L.pitch_y
         end
         L.handle_dual = true
-        local ab_edge = L.ybase - clearance - M.HANDLE_XY
-        local lr_edge = L.xbase - clearance - M.HANDLE_XY
+        local ab_edge = L.ybase - clearance - M.HANDLE_XY - M.HANDLE_BRIM_W
+        local lr_edge = L.xbase - clearance - M.HANDLE_XY - M.HANDLE_BRIM_W
         if ab_edge >= lr_edge then
             L.handle_dx = 0
             L.handle_dy = L.span_y + 2 * clearance + M.HANDLE_XY
@@ -222,10 +223,11 @@ function M.layout(S)
 
     L.extents = {min_x = L.xbase - brim_w, min_y = L.ybase - brim_w,
                  max_x = L.xbase + L.span_x + brim_w, max_y = L.ybase + L.span_y + brim_w}
-    local h_min_x = L.handle_dual and (cx - L.handle_dx / 2 - M.HANDLE_XY / 2) or (cx - M.HANDLE_XY / 2)
-    local h_max_x = L.handle_dual and (cx + L.handle_dx / 2 + M.HANDLE_XY / 2) or (cx + M.HANDLE_XY / 2)
-    local h_min_y = L.handle_dual and (cy - L.handle_dy / 2 - M.HANDLE_XY / 2) or (cy - M.HANDLE_XY / 2)
-    local h_max_y = L.handle_dual and (cy + L.handle_dy / 2 + M.HANDLE_XY / 2) or (cy + M.HANDLE_XY / 2)
+    local h_half = M.HANDLE_XY / 2 + M.HANDLE_BRIM_W
+    local h_min_x = L.handle_dual and (cx - L.handle_dx / 2 - h_half) or (cx - h_half)
+    local h_max_x = L.handle_dual and (cx + L.handle_dx / 2 + h_half) or (cx + h_half)
+    local h_min_y = L.handle_dual and (cy - L.handle_dy / 2 - h_half) or (cy - h_half)
+    local h_max_y = L.handle_dual and (cy + L.handle_dy / 2 + h_half) or (cy + h_half)
     L.fits = L.extents.min_x >= M.MARGIN and L.extents.min_y >= M.MARGIN
              and L.extents.max_x <= S.bed_w - M.MARGIN
              and L.extents.max_y <= S.bed_d - M.MARGIN
@@ -369,6 +371,23 @@ function M.build(S)
         draw.emit(w, "M83")
         for _, pad in ipairs(L.pads) do
             M.draw_pad(w, pad, i, S, L, speed, plan)
+        end
+        if i == 1 then
+            local brim_opts = {
+                line_width = L.width.first,
+                layer_height = L.h,
+                epm = draw.e_per_mm(L.width.first, L.h, S.filament_d, S.flow_mult or 1.0),
+                speed = M.FIRST_LAYER_SPEED,
+                layer_z = i * L.h,
+            }
+            draw.emit(w, "; handle 1st-layer brim")
+            local cx, cy = S.bed_w / 2, S.bed_d / 2
+            if L.handle_dual then
+                draw.draw_handle_brim(w, cx - L.handle_dx / 2, cy - L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+                draw.draw_handle_brim(w, cx + L.handle_dx / 2, cy + L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+            else
+                draw.draw_handle_brim(w, cx, cy, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+            end
         end
         draw.emit(w, "; park over the handle")
         draw.park_at(w, L.park_x, L.park_y, i * L.h)

@@ -176,6 +176,29 @@ function M.draw_box(w, min_x, min_y, size_x, size_y, opts)
     end
 end
 
+--- Single-layer rectangular brim printed outside-in around a handle cube
+--- centered at (cx, cy) with footprint size_xy x size_xy.
+function M.draw_handle_brim(w, cx, cy, size_xy, brim_w, opts)
+    if not brim_w or brim_w <= 0 then return end
+    local spacing = opts.line_width - opts.layer_height * (1 - math.pi / 4)
+    local half = size_xy / 2
+    local inner_off = spacing / 2
+    local outer_off = math.max(inner_off, brim_w - spacing / 2)
+    local n_loops = math.max(1, math.ceil((outer_off - inner_off) / spacing) + 1)
+    local step = (n_loops > 1) and ((outer_off - inner_off) / (n_loops - 1)) or 0
+    for b = n_loops - 1, 0, -1 do
+        local o = half + inner_off + b * step
+        local x0, y0 = cx - o, cy - o
+        local x1, y1 = cx + o, cy + o
+        M.travel_to(w, x0, y0, opts.layer_z)
+        M.line_to(w, x1, y0, opts.epm, opts.speed)
+        M.line_to(w, x1, y1, opts.epm, opts.speed)
+        M.line_to(w, x0, y1, opts.epm, opts.speed)
+        M.line_to(w, x0, y0, opts.epm, opts.speed)
+    end
+end
+
+
 --- Serpentine fill: parallel diagonals connected along the border.
 -- opts.angle: 45 (default) or 135. opts.spacing overrides the width-derived
 -- line spacing (sparse fill passes a widened value).

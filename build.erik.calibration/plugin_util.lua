@@ -181,7 +181,7 @@ end
 --- combined bounding box on the bed center and places both cubes exactly 3 mm
 --- outside a centered calibration pattern.
 function M.add_handle(handle, tool_idx)
-    local sz = handle.size_xy or 4.0
+    local sz = handle.size_xy or 8.0
     local h = handle.height
     local args = {
         mesh = api.make_cube(sz, sz, h),
