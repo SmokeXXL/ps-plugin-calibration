@@ -389,8 +389,9 @@ function M.build(S)
                 draw.draw_handle_brim(w, cx, cy, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
             end
         end
-        draw.emit(w, "; park over the handle")
-        draw.park_at(w, L.park_x, L.park_y, i * L.h)
+        draw.emit(w, "; park beside the handle (outside cube footprint)")
+        local park_off = M.HANDLE_XY / 2 + 1.0
+        draw.park_at(w, L.park_x - park_off, L.park_y - park_off, i * L.h)
         if not layer_retracted then draw.unretract(w) end
         table.insert(layers, {z = i * L.h,
                               insert_z = (i - M.INSERT_Z_FRACTION) * L.h,

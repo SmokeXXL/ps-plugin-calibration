@@ -17,6 +17,7 @@ M.CLEARANCE = 3.0          -- gap between the handle cylinder and the tower base
 M.BAND_MM = 1.0            -- Orca: one retraction step per mm of height
 M.MAX_BANDS = 50           -- taller than 50 mm is a typo
 M.HANDLE_XY = 5.0
+M.HANDLE_BRIM_W = 3.0      -- 1st-layer circular brim around handle cylinder [mm]
 M.FIRST_LAYER_SPEED = 30
 M.SEG_LEN = 0.5            -- circle segment length [mm]
 M.INSERT_Z_FRACTION = 0.5
@@ -50,7 +51,7 @@ function M.layout(S)
     local L = {}
     L.h = S.layer_height or (S.nozzle / 2)
     L.width = {wall = 1.125 * S.nozzle, first = 1.40 * S.nozzle}
-    L.valid = S.ret_step > 0 and S.ret_end >= S.ret_start
+    L.valid = S.ret_start >= 0 and S.ret_step > 0 and S.ret_end >= S.ret_start
     if L.valid then
         L.bands = M.bands(S.ret_start, S.ret_end, S.ret_step)
         L.valid = L.bands >= 1 and L.bands <= M.MAX_BANDS
@@ -63,7 +64,7 @@ function M.layout(S)
     L.tower_top = L.layers * L.h
     L.handle_d = math.max(M.HANDLE_XY, L.tower_top / 2.5)
     local cx = S.bed_w / 2
-    local ty = S.bed_d / 2 + L.handle_d / 2 + M.CLEARANCE + M.BASE_D / 2
+    local ty = S.bed_d / 2 + L.handle_d / 2 + M.HANDLE_BRIM_W + M.CLEARANCE + M.BASE_D / 2
     L.base = {x0 = cx - M.BASE_W / 2, y0 = ty - M.BASE_D / 2}
     L.r = M.POST_D / 2 - L.width.wall / 2
     -- seams face INTO the gap: the band travel then hops between the posts'
@@ -84,9 +85,12 @@ function M.layout(S)
         L.extents.max_x = math.max(L.extents.max_x, p.x + post_r)
         L.extents.max_y = math.max(L.extents.max_y, p.y + post_r)
     end
+    local h_r = L.handle_d / 2 + M.HANDLE_BRIM_W
     L.fits = L.extents.min_x >= M.MARGIN and L.extents.min_y >= M.MARGIN
              and L.extents.max_x <= S.bed_w - M.MARGIN
              and L.extents.max_y <= S.bed_d - M.MARGIN
+             and (cx - h_r >= 5.0) and (cx + h_r <= S.bed_w - 5.0)
+             and (S.bed_d / 2 - h_r >= 5.0) and (S.bed_d / 2 + h_r <= S.bed_d - 5.0)
     return L
 end
 
@@ -138,8 +142,16 @@ function M.build(S)
         -- immediate M83 every relative E below becomes an absolute target
         draw.emit(w, "M83")
         M.draw_layer(w, i, S, L, speed)
-        draw.emit(w, "; park over the handle")
-        draw.park_at(w, S.bed_w / 2, S.bed_d / 2, i * L.h)
+        if i == 1 then
+            draw.emit(w, "; handle 1st-layer brim")
+            draw.draw_round_handle_brim(w, S.bed_w / 2, S.bed_d / 2, L.handle_d, M.HANDLE_BRIM_W, {
+                line_width = L.width.first, layer_height = L.h,
+                epm = draw.e_per_mm(L.width.first, L.h, S.filament_d, S.flow_mult or 1.0),
+                speed = M.FIRST_LAYER_SPEED, layer_z = i * L.h,
+            })
+        end
+        draw.emit(w, "; park beside the handle (outside cylinder footprint)")
+        draw.park_at(w, S.bed_w / 2 - L.handle_d / 2 - 1.0, S.bed_d / 2, i * L.h)
         if not layer_retracted then draw.unretract(w) end
         table.insert(layers, {z = i * L.h,
                               insert_z = (i - M.INSERT_Z_FRACTION) * L.h,

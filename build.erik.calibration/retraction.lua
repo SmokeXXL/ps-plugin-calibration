@@ -7,7 +7,7 @@ info = {
     title = "Retraction",
     menu = "Calibration (SmokeXXL)/Retraction",
     params = {
-        {name = "tool", label = "Extruder / Tool (1 = T0, 2 = T1...)", type = "int",
+        {name = "tool", label = "Tool / Extruder (1=T0, 2=T1...)", type = "int",
          default = 1},
         {name = "nozzle", label = "Nozzle [mm] (0 = auto)", type = "string", default = "0"},
         {name = "layer_height", label = "Layer Height [mm] (0 = auto)", type = "string", default = "0"},

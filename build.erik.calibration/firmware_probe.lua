@@ -11,7 +11,7 @@ info = {
     params = {
         {
             name = "firmware",
-            label = "Firmware (auto|marlin|marlin2|prusabuddy|klipper|rrf|repetier)",
+            label = "Firmware (auto/marlin/buddy/klipper)",
             type = "string",
             default = "auto",
         },

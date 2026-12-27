@@ -7,16 +7,16 @@ info = {
     title = "Flow Ratio",
     menu = "Calibration (SmokeXXL)/Flow Ratio",
     params = {
-        {name = "tool", label = "Extruder / Tool (1 = T0, 2 = T1...)", type = "int", default = 1},
-        {name = "use_monotonic", label = "Zigzag Top Fill (off = Archimedean)", type = "bool", default = true},
-        {name = "sparse_infill", label = "Sparse Infill Cushion (20%, 10 layers; off = 5 solid)", type = "bool", default = true},
-        {name = "draw_labels", label = "Print Labels", type = "bool", default = true},
-        {name = "brim", label = "Brim (3 mm, 1st layer, connected)", type = "bool", default = false},
+        {name = "tool", label = "Tool / Extruder (1=T0, 2=T1...)", type = "int", default = 1},
+        {name = "use_monotonic", label = "Top: Zigzag (off = Archimedean)", type = "bool", default = true},
+        {name = "sparse_infill", label = "Base: 20% Infill (off = 5 Solid)", type = "bool", default = true},
+        {name = "draw_labels", label = "Print Labels (off = None)", type = "bool", default = true},
+        {name = "brim", label = "Brim: 3 mm (off = None)", type = "bool", default = false},
         {name = "nozzle", label = "Nozzle [mm] (0 = auto)", type = "string", default = "0"},
         {name = "layer_height", label = "Layer Height [mm] (0 = auto)", type = "string", default = "0"},
         {name = "start_flow", label = "Min Flow (start)", type = "string", default = "0.95"},
         {name = "count", label = "Sample Count", type = "int", default = 11},
-        {name = "step", label = "Step", type = "string", default = "0.01"},
+        {name = "step", label = "Flow Step", type = "string", default = "0.01"},
         {name = "speed", label = "Speed [mm/s] (0 = auto)", type = "int", default = 0},
         {name = "bed_width", label = "Bed Width [mm] (0 = auto)", type = "int", default = 0},
         {name = "bed_depth", label = "Bed Depth [mm] (0 = auto)", type = "int", default = 0},
@@ -79,7 +79,9 @@ function execute(opts)
         filament_d = util.guarded(1.75, function()
             return bed:material_presets(slot_idx):value("filament_diameter")
         end),
-        flow_mult = 1.0,
+        flow_mult = util.guarded(1.0, function()
+            return bed:material_presets(slot_idx):value("extrusion_multiplier")
+        end),
         retract = util.tool_value(bed, slot_idx, "retract_length", 0.8, "overrides"),
         retract_speed = util.tool_value(bed, slot_idx, "retract_speed", 35, true),
         deretract_speed = util.tool_value(bed, slot_idx, "deretract_speed", 0),

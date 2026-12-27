@@ -9,7 +9,7 @@ local M = {}
 --- application during the startup plugin scan.
 M.PARAM = {
     name = "firmware",
-    label = "Firmware (auto|marlin|marlin2|prusabuddy|klipper|rrf|repetier)",
+    label = "Firmware (auto/marlin/buddy/klipper)",
     type = "string",
     default = "auto",
 }
@@ -43,6 +43,7 @@ end
 function M.resolve(requested, model)
     if type(requested) == "string" then
         local key = requested:lower():match("^%s*(.-)%s*$")
+        if key == "buddy" then return "prusabuddy" end
         if M.FLAVORS[key] then return key end
     end
     return M.detect(model)

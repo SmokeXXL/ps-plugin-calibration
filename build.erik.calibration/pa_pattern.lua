@@ -1,4 +1,4 @@
--- ABOUTME: PA Pattern calibration plugin: prints the Ellis or Lines pressure-advance pattern
+-- ABOUTME: PA Pattern calibration plugin: prints Lines, Ellis (V-Shape), or both combined
 -- ABOUTME: via a handle object plus per-layer custom G-code with printed value labels.
 
 -- `require` is unavailable at scan time, so params are written literally; tests in
@@ -9,10 +9,11 @@ info = {
     title = "PA Pattern",
     menu = "Calibration (SmokeXXL)/PA Pattern",
     params = {
-        {name = "tool", label = "Extruder / Tool (1 = T0, 2 = T1...)", type = "int", default = 1},
-        {name = "use_lines", label = "Use Lines Pattern", type = "bool", default = true},
-        {name = "draw_labels", label = "Print Labels", type = "bool", default = true},
-        {name = "draw_frame", label = "Draw Frame", type = "bool", default = false},
+        {name = "use_combined", label = "Combo: Linear+V-Shape (off = No)", type = "bool", default = false},
+        {name = "tool", label = "Tool / Extruder (1=T0, 2=T1...)", type = "int", default = 1},
+        {name = "use_lines", label = "Pattern: Linear (off = V-Shape)", type = "bool", default = true},
+        {name = "draw_labels", label = "Print Labels (off = None)", type = "bool", default = true},
+        {name = "draw_frame", label = "Outer Frame (off = None)", type = "bool", default = true},
         {name = "nozzle", label = "Nozzle [mm] (0 = auto)", type = "string", default = "0"},
         {name = "layer_height", label = "Layer Height [mm] (0 = auto)", type = "string", default = "0"},
         -- PA values are strings: the dialog's float control rounds to whole
@@ -21,12 +22,12 @@ info = {
         {name = "pa_end", label = "PA End", type = "string", default = "0.08"},
         {name = "pa_step", label = "PA Step", type = "string", default = "0.005"},
         {name = "speed", label = "Speed [mm/s] (0 = auto)", type = "int", default = 0},
-        {name = "accel", label = "Acceleration [mm/s^2] (0 = leave alone)", type = "int", default = 0},
+        {name = "accel", label = "Accel [mm/s^2] (0 = unchanged)", type = "int", default = 0},
         {name = "bed_width", label = "Bed Width [mm] (0 = auto)", type = "int", default = 0},
         {name = "bed_depth", label = "Bed Depth [mm] (0 = auto)", type = "int", default = 0},
         {
             name = "firmware",
-            label = "Firmware (auto|marlin|marlin2|prusabuddy|klipper|rrf|repetier)",
+            label = "Firmware (auto/marlin/buddy/klipper)",
             type = "string",
             default = "auto",
         },
@@ -60,6 +61,7 @@ function execute(opts)
     local ui_lh = util.parse_number(opts.layer_height, 0)
 
     -- Přepínače: true = zapnuto, false = vypnuto
+    local is_combined = (opts.use_combined == true)
     local is_lines = (opts.use_lines ~= false)
 
     local bed_w, bed_d, bed_src = util.resolve_bed_size(bed, opts.bed_width, opts.bed_depth)
@@ -67,9 +69,9 @@ function execute(opts)
     local S = {
         tool_idx = tool_idx,
         slot_idx = slot_idx,
-        pattern = is_lines and "lines" or "ellis",
+        pattern = is_combined and "combined" or (is_lines and "lines" or "ellis"),
         draw_labels = (opts.draw_labels ~= false),
-        draw_frame = (opts.draw_frame == true),
+        draw_frame = (opts.draw_frame ~= false),
         pa_start = util.parse_number(opts.pa_start, 0),
         pa_end = util.parse_number(opts.pa_end, 0.08),
         pa_step = util.parse_number(opts.pa_step, 0.005),
@@ -98,6 +100,10 @@ function execute(opts)
         end),
         flow_mult = util.guarded(1.0, function()
             return bed:material_presets(slot_idx):value("extrusion_multiplier")
+        end),
+        handle_pa = util.guarded(0, function()
+            local v = bed:material_presets(slot_idx):value("pressure_advance_value")
+            return (type(v) == "number" and v >= 0) and v or 0
         end),
         retract = util.tool_value(bed, slot_idx, "retract_length", 0.8, "overrides"),
         retract_speed = util.tool_value(bed, slot_idx, "retract_speed", 35, true),
@@ -145,8 +151,8 @@ function execute(opts)
     end
     util.add_handle(r.handle, S.tool_idx)
 
-    print(string.format("PA Pattern: Tool T%d, %s, %s, frame=%s, PA %g..%g step %g, speed %d mm/s",
-                        S.slot_idx, flavor, S.pattern, tostring(S.draw_frame), S.pa_start, r.pa_end_effective, S.pa_step, r.speed))
+    print(string.format("PA Pattern: Tool T%d, %s, %s, labels=%s, frame=%s, PA %g..%g step %g, speed %d mm/s",
+                        S.slot_idx, flavor, S.pattern, tostring(S.draw_labels), tostring(S.draw_frame), S.pa_start, r.pa_end_effective, S.pa_step, r.speed))
     if r.clamped then
         print(string.format("PA Pattern: range clamped to fit the bed; PA End now %g",
                             r.pa_end_effective))

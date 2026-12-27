@@ -181,13 +181,13 @@ end
 function M.draw_handle_brim(w, cx, cy, size_xy, brim_w, opts)
     if not brim_w or brim_w <= 0 then return end
     local spacing = opts.line_width - opts.layer_height * (1 - math.pi / 4)
+    local gap = opts.brim_gap or 0.1
     local half = size_xy / 2
-    local inner_off = spacing / 2
-    local outer_off = math.max(inner_off, brim_w - spacing / 2)
-    local n_loops = math.max(1, math.ceil((outer_off - inner_off) / spacing) + 1)
-    local step = (n_loops > 1) and ((outer_off - inner_off) / (n_loops - 1)) or 0
+    local inner_off = gap + opts.line_width / 2
+    local span = math.max(0, brim_w - gap - opts.line_width)
+    local n_loops = math.max(1, math.floor(span / spacing + 1e-6) + 1)
     for b = n_loops - 1, 0, -1 do
-        local o = half + inner_off + b * step
+        local o = half + inner_off + b * spacing
         local x0, y0 = cx - o, cy - o
         local x1, y1 = cx + o, cy + o
         M.travel_to(w, x0, y0, opts.layer_z)
@@ -195,6 +195,28 @@ function M.draw_handle_brim(w, cx, cy, size_xy, brim_w, opts)
         M.line_to(w, x1, y1, opts.epm, opts.speed)
         M.line_to(w, x0, y1, opts.epm, opts.speed)
         M.line_to(w, x0, y0, opts.epm, opts.speed)
+    end
+end
+
+--- Single-layer circular brim printed outside-in around a cylindrical handle
+--- centered at (cx, cy) with outer diameter `diameter`.
+function M.draw_round_handle_brim(w, cx, cy, diameter, brim_w, opts)
+    if not brim_w or brim_w <= 0 then return end
+    local spacing = opts.line_width - opts.layer_height * (1 - math.pi / 4)
+    local gap = opts.brim_gap or 0.1
+    local r_base = diameter / 2
+    local inner_off = gap + opts.line_width / 2
+    local span = math.max(0, brim_w - gap - opts.line_width)
+    local n_loops = math.max(1, math.floor(span / spacing + 1e-6) + 1)
+    local seg_len = opts.seg_len or 0.6
+    for b = n_loops - 1, 0, -1 do
+        local r = r_base + inner_off + b * spacing
+        local steps = math.max(16, math.ceil(2 * math.pi * r / seg_len))
+        M.travel_to(w, cx + r, cy, opts.layer_z)
+        for s = 1, steps do
+            local a = s * 2 * math.pi / steps
+            M.line_to(w, cx + r * math.cos(a), cy + r * math.sin(a), opts.epm, opts.speed)
+        end
     end
 end
 
