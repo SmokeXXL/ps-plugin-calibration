@@ -9,8 +9,8 @@ info = {
     title = "PA Pattern",
     menu = "Calibration (SmokeXXL)/PA Pattern",
     params = {
-        {name = "use_combined", label = "Combo: Linear+V-Shape (off = No)", type = "bool", default = false},
         {name = "tool", label = "Tool / Extruder (1=T0, 2=T1...)", type = "int", default = 1},
+        {name = "use_combined", label = "Combo: Linear+V-Shape (off = No)", type = "bool", default = false},
         {name = "use_lines", label = "Pattern: Linear (off = V-Shape)", type = "bool", default = true},
         {name = "draw_labels", label = "Print Labels (off = None)", type = "bool", default = true},
         {name = "draw_frame", label = "Outer Frame (off = None)", type = "bool", default = true},
