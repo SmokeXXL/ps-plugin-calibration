@@ -186,11 +186,11 @@ function M.layout(S)
             L.handle_dx = 0
             L.handle_dy = L.span_y + 2 * clearance + M.HANDLE_XY
             L.park_x = cx
-            L.park_y = L.ybase + L.span_y + clearance + M.HANDLE_XY / 2
+            L.park_y = cy - L.handle_dy / 2
         else
             L.handle_dx = L.span_x + 2 * clearance + M.HANDLE_XY
             L.handle_dy = 0
-            L.park_x = L.xbase + L.span_x + clearance + M.HANDLE_XY / 2
+            L.park_x = cx - L.handle_dx / 2
             L.park_y = cy
         end
     end
@@ -397,15 +397,17 @@ function M.build(S)
             draw.emit(w, "; handle 1st-layer brim")
             local cx, cy = S.bed_w / 2, S.bed_d / 2
             if L.handle_dual then
-                draw.draw_handle_brim(w, cx - L.handle_dx / 2, cy - L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
                 draw.draw_handle_brim(w, cx + L.handle_dx / 2, cy + L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+                draw.draw_handle_brim(w, cx - L.handle_dx / 2, cy - L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
             else
                 draw.draw_handle_brim(w, cx, cy, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
             end
         end
-        draw.emit(w, "; park beside the handle (outside cube footprint)")
+        draw.emit(w, "; park beside Volume 1 handle (outside cube footprint)")
         local park_off = M.HANDLE_XY / 2 + 1.0
-        draw.park_at(w, L.park_x - park_off, L.park_y - park_off, i * L.h)
+        local px = (not L.handle_dual or L.handle_dx == 0) and (L.park_x - park_off) or L.park_x
+        local py = (not L.handle_dual or L.handle_dx ~= 0) and (L.park_y - park_off) or L.park_y
+        draw.park_at(w, px, py, i * L.h)
         if not layer_retracted then draw.unretract(w) end
         table.insert(layers, {
             z = i * L.h,

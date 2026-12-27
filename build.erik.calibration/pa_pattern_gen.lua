@@ -17,7 +17,7 @@ M.CLEARANCE = 3.0          -- gap between handle brim and the pattern [mm]
 M.PRIME_GAP = 3.5          -- gap between the prime line and the pattern/frame [mm]
 M.MARGIN = 10.0            -- minimum pattern distance from the bed edge [mm]
 M.GLYPH_PAD = 1.5          -- padding inside the number tab [mm]
-M.GLYPH_SCALE = 1.25       -- 25% larger digits (5 mm tall instead of 4 mm)
+M.GLYPH_SCALE = 0.90       -- 3.6 mm tall digits (keeps 2-perimeter thickness, >1.4 mm gap)
 M.FIRST_LAYER_SPEED = 30   -- frame/tab/layer-1 speed [mm/s]
 M.GLYPH_SPEED = 20         -- digit drawing speed [mm/s], Orca's pattern value
 M.INSERT_Z_FRACTION = 0.5  -- blobs inserted at (i - this) * layer_height
@@ -67,7 +67,7 @@ function M.layout_ellis(S)
     local n = math.ceil((S.pa_end - S.pa_start) / S.pa_step - 1e-9) + 1
     local function width_for(count)
         local chev = (count - 1) * L.pitch + L.dx + (M.WALLS - 1) * L.wall_shift
-        local labels = S.draw_labels and ((count + 4) * L.pitch + glyph_h) or 0
+        local labels = S.draw_labels and ((count - 1) * L.pitch + glyph_h) or 0
         return math.max(chev, labels)
     end
     local spacing_first = L.lw_first - L.h * (1 - math.pi / 4)
@@ -141,7 +141,7 @@ local function draw_chevrons(w, L, S, z, epm, speed, geo)
     end
 end
 
-local function draw_labels(w, L, S, z, epm_glyph, speed)
+local function draw_labels(w, L, S, z, epm_glyph)
     local opts = {
         epm = epm_glyph,
         speed = M.GLYPH_SPEED,
@@ -156,13 +156,6 @@ local function draw_labels(w, L, S, z, epm_glyph, speed)
     for j = 0, L.num_patterns - 1, 2 do
         local ox = L.pat_min_x + j * L.pitch + glyph_h
         draw.draw_number(w, ox, oy, draw.fmt_value(S.pa_start + j * S.pa_step), opts)
-    end
-    local flow = speed * draw.bead_area(L.lw, L.h) * S.flow_mult
-    draw.draw_number(w, L.pat_min_x + (L.num_patterns + 2) * L.pitch + glyph_h, oy,
-                     draw.fmt_value(flow), opts)
-    if S.accel and S.accel > 0 then
-        draw.draw_number(w, L.pat_min_x + (L.num_patterns + 4) * L.pitch + glyph_h, oy,
-                         string.format("%d", S.accel), opts)
     end
 end
 
@@ -216,8 +209,8 @@ function M.build_ellis(S)
 
         -- Tisk čísel pouze ve 2. vrstvě (výška max 1 vrstva, tloušťka 2 perimetry)
         if i == 2 and S.draw_labels then
-            draw.emit(w, firmware.set_pressure_advance(S.flavor, 0))
-            draw_labels(w, L, S, z, epm_glyph, speed)
+            draw.emit(w, firmware.set_pressure_advance(S.flavor, S.handle_pa or 0))
+            draw_labels(w, L, S, z, epm_glyph)
         end
 
         -- restore handle PA (filament PA if available, else 0) before the handle cube prints
@@ -255,7 +248,7 @@ end
 -- LINES PATTERN GENERATOR
 --------------------------------------------------------------------------------
 
-M.LINES_GLYPH_SCALE = 1.0      -- 4 mm tall digits (compact for Lines only; Ellis & other tests unchanged)
+M.LINES_GLYPH_SCALE = 0.90     -- 3.6 mm tall digits (keeps 2-perimeter thickness, clean gap)
 M.LINES_FINE_STEP = 0.002      -- pa_step <= this automatically starts at every-2nd-line labeling
 
 function M.layout_lines(S)
@@ -342,8 +335,9 @@ function M.layout_lines(S)
         L.handle_dual = true
         L.handle_dx = 0
         L.handle_dy = L.total_h + 2 * clearance + M.HANDLE_XY
+        -- Park beside Volume 1 (lower/front cube, which PrusaSlicer prints first)
         L.park_x = cx
-        L.park_y = L.frame_min_y + L.total_h + clearance + M.HANDLE_XY / 2
+        L.park_y = cy - L.handle_dy / 2
     end
 
     L.min_y = L.frame_min_y
@@ -471,15 +465,18 @@ function M.build_lines(S)
             draw.emit(w, "; handle 1st-layer brim")
             local cx, cy = S.bed_w / 2, S.bed_d / 2
             if L.handle_dual then
-                draw.draw_handle_brim(w, cx - L.handle_dx / 2, cy - L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+                -- Draw Volume 2 (upper) brim first, then Volume 1 (lower) so nozzle ends at Volume 1
                 draw.draw_handle_brim(w, cx + L.handle_dx / 2, cy + L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+                draw.draw_handle_brim(w, cx - L.handle_dx / 2, cy - L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
             else
                 draw.draw_handle_brim(w, cx, cy, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
             end
         end
-        draw.emit(w, "; park beside the handle (outside cube footprint)")
+        draw.emit(w, "; park beside Volume 1 handle (outside cube footprint)")
         local park_off = M.HANDLE_XY / 2 + 1.0
-        draw.park_at(w, L.park_x - park_off, L.park_y - park_off, z)
+        local px = L.handle_dual and (L.park_x - park_off) or (L.park_x - park_off)
+        local py = L.handle_dual and L.park_y or (L.park_y - park_off)
+        draw.park_at(w, px, py, z)
         if not layer_retracted then draw.unretract(w) end
 
         table.insert(layers, {z = z, insert_z = (i - M.INSERT_Z_FRACTION) * L.h,
@@ -569,7 +566,7 @@ function M.layout_combined(S)
     local glyph_h_ellis = 4.0 * M.GLYPH_SCALE
     local function ellis_pat_w(count)
         local chev = (count - 1) * L.pitch + L.dx + (M.WALLS - 1) * L.wall_shift
-        local labels = S.draw_labels and ((count + 4) * L.pitch + glyph_h_ellis) or 0
+        local labels = S.draw_labels and ((count - 1) * L.pitch + glyph_h_ellis) or 0
         return math.max(chev, labels)
     end
     local function ellis_total_w(count)
@@ -642,16 +639,17 @@ function M.layout_combined(S)
     L.first_x_off = L.dx - L.first_dx
 
     -- Dual symmetric handle cubes outside the combined bounding box
+    -- Park beside Volume 1 (lower/front or left cube, printed first by PrusaSlicer)
     L.handle_dual = true
     if handles_ab then
         L.handle_dx = 0
         L.handle_dy = L.combo_h + 2 * clearance + M.HANDLE_XY
         L.park_x = cx
-        L.park_y = cy + L.handle_dy / 2
+        L.park_y = cy - L.handle_dy / 2
     else
         L.handle_dx = L.combo_w + 2 * clearance + M.HANDLE_XY
         L.handle_dy = 0
-        L.park_x = cx + L.handle_dx / 2
+        L.park_x = cx - L.handle_dx / 2
         L.park_y = cy
     end
 
@@ -820,7 +818,7 @@ function M.build_combined(S)
         if i == 2 and S.draw_labels then
             draw.emit(w, "; --- V-SHAPE LABELS ---")
             draw.emit(w, firmware.set_pressure_advance(S.flavor, S.handle_pa or 0))
-            draw_labels(w, L, S, z, epm_glyph, speed)
+            draw_labels(w, L, S, z, epm_glyph)
         end
 
         -- Restore handle PA and draw handle brim / park beside handle
@@ -835,12 +833,15 @@ function M.build_combined(S)
             }
             draw.emit(w, "; handle 1st-layer brim")
             local cx, cy = S.bed_w / 2, S.bed_d / 2
-            draw.draw_handle_brim(w, cx - L.handle_dx / 2, cy - L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+            -- Draw Volume 2 (upper/right) brim first, then Volume 1 (lower/left) so nozzle ends at Volume 1
             draw.draw_handle_brim(w, cx + L.handle_dx / 2, cy + L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
+            draw.draw_handle_brim(w, cx - L.handle_dx / 2, cy - L.handle_dy / 2, M.HANDLE_XY, M.HANDLE_BRIM_W, brim_opts)
         end
-        draw.emit(w, "; park beside the handle (outside cube footprint)")
+        draw.emit(w, "; park beside Volume 1 handle (outside cube footprint)")
         local park_off = M.HANDLE_XY / 2 + 1.0
-        draw.park_at(w, L.park_x - park_off, L.park_y - park_off, z)
+        local px = (L.handle_dx == 0) and (L.park_x - park_off) or L.park_x
+        local py = (L.handle_dx == 0) and L.park_y or (L.park_y - park_off)
+        draw.park_at(w, px, py, z)
         if not layer_retracted then draw.unretract(w) end
 
         table.insert(layers, {
