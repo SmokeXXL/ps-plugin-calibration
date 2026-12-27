@@ -7,7 +7,7 @@ Printer calibration tools for the Lua plugin system introduced in PrusaSlicer 3.
 ## Plugins
 
 The `build.erik.calibration` bundle adds four tests under
-**Menu ▸ Plugins ▸ Calibration**, listed here in the order to run them:
+**Menu ▸ Plugins ▸ Calibration (SmokeXXL)**, listed here in the order to run them:
 
 | # | Test | Tunes | Set it in PrusaSlicer |
 |---|---|---|---|
@@ -117,6 +117,9 @@ step. The next test reads the saved values.
   take precedence over tool print settings, which take precedence over
   the print preset. This is especially important for retraction and
   travel speeds; check the console output to see the source used.
+- **Handle quality is protected.** Calibration handles are parked outside
+  their cube/cylinder footprint, with a small outside-in brim and filament
+  extrusion/PA settings restored before the handle prints.
 
 ## 1. Flow Ratio
 
@@ -126,7 +129,7 @@ OrcaSlicer's YOLO flow calibration: a plate of Orca-standard coupons,
 each printed at a stepped extrusion multiplier and labeled with that
 value. Pure `G1` output, so it works on every firmware.
 
-**Run it:** *Plugins ▸ Calibration ▸ Flow Ratio*.
+**Run it:** *Plugins ▸ Calibration (SmokeXXL) ▸ Flow Ratio*.
 
 | Parameter | Default | Notes |
 |---|---|---|
@@ -137,6 +140,7 @@ value. Pure `G1` output, so it works on every firmware.
 | Zigzag Top Fill | on | Off switches the top surface to Archimedean chords |
 | Sparse Infill Cushion | on | 20% infill for 10 layers; off uses 5 solid layers |
 | Print Labels | on | Embosses the multiplier on each coupon's tab |
+| Brim: 3 mm | off | Adds a connected first-layer brim around each handle; off prints no brim |
 | Nozzle / Layer Height | `0` (auto) | Positive values override profile values |
 | Speed [mm/s] | `0` (auto) | Auto uses the larger of perimeter speed and 100 mm/s, then applies the volumetric cap |
 | Bed Width / Depth [mm] | `0` (auto) | Auto-detected; enter a positive value to override |
@@ -162,7 +166,14 @@ label is the exact value to use.
 
 Calibrates pressure advance (Marlin *Linear Advance*), which compensates
 for pressure building up in the nozzle when the print speed changes.
-Each row is printed with a different PA value and labeled with it.
+It can print the normal single-pattern test or both methods together:
+
+- **Lines** prints each PA value as a slow-fast-slow line.
+- **Ellis (V-shape)** prints the same PA range as chevrons.
+- **Combined** prints the Linear and Ellis patterns together on one plate,
+  with the same synchronized PA range and dual handles.
+
+Each row or chevron is printed with a different PA value and labeled with it.
 Commands are generated for Marlin and Marlin 2 (`M900`), Prusa Buddy
 (`M572`), RepRapFirmware (`M572 D0`), Klipper (`SET_PRESSURE_ADVANCE`),
 and Repetier (`M233`). The dialect is detected from the printer model
@@ -171,18 +182,19 @@ select a supported dialect manually. Mach3 and Machinekit can be selected
 but do not have a PA command supported by this test, so the test reports
 an on-plate error instead of printing a misleading pattern.
 
-**Run it:** *Plugins ▸ Calibration ▸ PA Pattern*.
+**Run it:** *Plugins ▸ Calibration (SmokeXXL) ▸ PA Pattern*.
 
 | Parameter | Default | Notes |
 |---|---|---|
-| Extruder / Tool | `1` (T0) | 1-based tool number; clamped to the available tools |
-| Use Lines Pattern | on | On: line test. Off: Ellis V-chevrons |
+| Tool / Extruder | `1` (T0) | 1-based tool number; clamped to the available tools |
+| Combo: Linear+V-Shape | off | On: print both patterns in synchronized, stacked layouts |
+| Pattern: Linear | on | On: line test; off: Ellis V-chevrons (ignored in combined mode) |
 | Print Labels | on | Prints the PA value next to each row |
-| Draw Frame | off | Adds a frame around the calibration pattern |
+| Outer Frame | on | Adds a frame around the calibration pattern |
 | PA Start / End / Step | `0` / `0.08` / `0.005` | Text fields preserve fractional values; current alpha float fields may round |
 | Speed [mm/s] | `0` (auto) | Speed of the fast segments |
-| Acceleration [mm/s²] | `0` (leave alone) | Non-zero sets acceleration with firmware-specific G-code; use your normal print acceleration |
-| Firmware | `auto` | `marlin`, `marlin2`, `prusabuddy`, `klipper`, `rrf`, `repetier`, `mach3`, or `machinekit` |
+| Acceleration [mm/s²] | `0` (unchanged) | Non-zero sets acceleration with firmware-specific G-code; use your normal print acceleration |
+| Firmware | `auto` | `marlin`, `marlin2`, `prusabuddy` (or `buddy`), `klipper`, `rrf`, `repetier`, `mach3`, or `machinekit` |
 | Nozzle / Layer Height | `0` (auto) | Positive values override profile values |
 | Bed Width / Depth [mm] | `0` (auto) | Auto-detected; enter a positive value to override |
 
@@ -195,6 +207,8 @@ an on-plate error instead of printing a misleading pattern.
   Pick the line with the most even width along its whole length.
 - **Ellis chevrons:** pick the chevron with the sharpest, cleanest
   corner, with no bulge at the tip and no gap right after it.
+- **Combined:** compare both results and use the PA value supported by
+  both the straight lines and chevrons.
 
 **Save it:** enter the label under *Filament → Extrusion & Calibration →
 Pressure advance*. Halfway between two equally good rows is fine.
@@ -222,7 +236,7 @@ it works on every firmware. Retract speed, deretract speed, and Z-hop
 come from your current profile, including filament and tool overrides;
 every other travel uses your profile's retraction length too.
 
-**Run it:** *Plugins ▸ Calibration ▸ Retraction*.
+**Run it:** *Plugins ▸ Calibration (SmokeXXL) ▸ Retraction*.
 
 | Parameter | Default | Notes |
 |---|---|---|
@@ -267,7 +281,7 @@ and 15 %. In a single-row or single-column grid the label shows only the
 value that changes. Labels can be disabled. The test switches off the
 slicer's own ironing so the two don't stack.
 
-**Run it:** *Plugins ▸ Calibration ▸ Ironing*.
+**Run it:** *Plugins ▸ Calibration (SmokeXXL) ▸ Ironing*.
 
 | Parameter | Default | Notes |
 |---|---|---|
