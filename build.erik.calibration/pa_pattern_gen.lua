@@ -474,7 +474,7 @@ function M.build_lines(S)
         end
         draw.emit(w, "; park beside Volume 1 handle (outside cube footprint)")
         local park_off = M.HANDLE_XY / 2 + 1.0
-        local px = L.handle_dual and (L.park_x - park_off) or (L.park_x - park_off)
+        local px = L.park_x - park_off
         local py = L.handle_dual and L.park_y or (L.park_y - park_off)
         draw.park_at(w, px, py, z)
         if not layer_retracted then draw.unretract(w) end

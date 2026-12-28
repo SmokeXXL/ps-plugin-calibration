@@ -128,19 +128,9 @@ function execute(opts)
         return
     end
 
-    -- Force slicer to use selected tool for global settings and wiping
-    bed:print_presets():set("perimeter_extruder", tool_idx)
-    bed:print_presets():set("infill_extruder", tool_idx)
-    bed:print_presets():set("solid_infill_extruder", tool_idx)
-    bed:print_presets():set("support_material_extruder", tool_idx)
-    bed:print_presets():set("support_material_interface_extruder", tool_idx)
-
-    -- Known layer grid (sync both layer_height and first_layer_height with dialog),
-    -- and keep slicer-drawn loops out of the pattern area.
-    bed:print_presets():set("layer_height", S.layer_height)
-    bed:print_presets():set("first_layer_height", S.layer_height)
-    pcall(function() bed:print_presets():set("brim_type", "no_brim") end)
-    bed:print_presets():set("skirts", 0)
+    -- Sync layer grid, disable conflicting modes (sequential/raft/vase/skirt/brim),
+    -- and assign extruder overrides on multi-tool printers only.
+    util.prepare_print_presets(bed, S.layer_height, tool_idx)
 
     -- Custom-gcode inserts poke the bed instance directly and fire no
     -- slicing-input-changed event; add_object does. Inserting first means the

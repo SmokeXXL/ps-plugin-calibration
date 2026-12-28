@@ -105,18 +105,7 @@ function execute(opts)
         return
     end
 
-    local layer_h = S.layer_height
-    bed:print_presets():set("layer_height", layer_h)
-    bed:print_presets():set("first_layer_height", layer_h)
-    pcall(function() bed:print_presets():set("brim_type", "no_brim") end)
-    bed:print_presets():set("skirts", 0)
-
-    -- Force slicer to use selected tool for global settings and wiping
-    bed:print_presets():set("perimeter_extruder", tool_idx)
-    bed:print_presets():set("infill_extruder", tool_idx)
-    bed:print_presets():set("solid_infill_extruder", tool_idx)
-    bed:print_presets():set("support_material_extruder", tool_idx)
-    bed:print_presets():set("support_material_interface_extruder", tool_idx)
+    util.prepare_print_presets(bed, S.layer_height, tool_idx)
 
     api.project:clear_layer_custom_steps(bed)
     for _, layer in ipairs(r.layers) do

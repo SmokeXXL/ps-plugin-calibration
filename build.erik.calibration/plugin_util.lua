@@ -1,4 +1,4 @@
--- ABOUTME: Shared helpers for plugin glue scripts: guarded preset reads,
+-- ABOUTME: Shared helpers for plugin glue scripts: guarded preset reads/writes,
 -- ABOUTME: automatic bed-size detection, plate-visible errors, and numeric parsing.
 
 local M = {}
@@ -199,6 +199,52 @@ function M.add_handle(handle, tool_idx)
         }
     end
     return api.project:add_object(args)
+end
+
+--- Safely set a print_presets key, ignoring errors (missing, locked, or enum
+--- keys on non-Prusa or future PrusaSlicer profiles must never abort a run).
+function M.safe_set_print(bed, key, val)
+    local ok, err = pcall(function()
+        bed:print_presets():set(key, val)
+    end)
+    if not ok then
+        print(string.format("plugin_util: skipped print_presets.%s (%s)",
+                            tostring(key), tostring(err)))
+    end
+    return ok
+end
+
+--- Prepare print_presets safely for per-layer custom G-code calibrations:
+--- - Synchronizes layer_height and first_layer_height with the generated layers
+--- - Disables skirts, brim, sequential printing (complete_objects), rafts
+---   (raft_layers), and spiral vase mode (spiral_vase), which otherwise drop
+---   or shift per-layer custom G-code in PrusaSlicer 3.0
+--- - Applies optional extra key/value overrides (e.g. {ironing = false})
+--- - Assigns extruder override keys ONLY on multi-tool printers (> 1 tool)
+function M.prepare_print_presets(bed, layer_h, tool_idx, extra)
+    M.safe_set_print(bed, "layer_height", layer_h)
+    M.safe_set_print(bed, "first_layer_height", layer_h)
+    M.safe_set_print(bed, "brim_type", "no_brim")
+    M.safe_set_print(bed, "brim_width", 0)
+    M.safe_set_print(bed, "skirts", 0)
+    M.safe_set_print(bed, "complete_objects", false)
+    M.safe_set_print(bed, "raft_layers", 0)
+    M.safe_set_print(bed, "spiral_vase", false)
+
+    if type(extra) == "table" then
+        for k, v in pairs(extra) do
+            M.safe_set_print(bed, k, v)
+        end
+    end
+
+    local tool_count = M.guarded(1, function() return #bed:printer_config().tools end)
+    if tool_count and tool_count > 1 and tool_idx then
+        M.safe_set_print(bed, "perimeter_extruder", tool_idx)
+        M.safe_set_print(bed, "infill_extruder", tool_idx)
+        M.safe_set_print(bed, "solid_infill_extruder", tool_idx)
+        M.safe_set_print(bed, "support_material_extruder", tool_idx)
+        M.safe_set_print(bed, "support_material_interface_extruder", tool_idx)
+    end
 end
 
 return M
